@@ -62,6 +62,10 @@ jobs:
 | `module-path` | no | `${{ github.workspace }}` | Path to the module checkout |
 | `project-path` | no | `${{ runner.temp }}/magento` | Where the Magento project is created (must be outside `module-path`) |
 | `composer-version` | no | `2` | Composer major version |
+| `php-extensions` | no | Magento's required extensions | PHP extensions passed to setup-php (comma-separated, replaces the default list) |
+| `php-tools` | no | — | Extra tools passed to setup-php (comma-separated, appended after composer) |
+| `php-ini-values` | no | — | ini-values passed to setup-php (e.g. `memory_limit=-1`) |
+| `php-coverage` | no | `none` | Coverage driver passed to setup-php (`none`, `xdebug` or `pcov`) |
 | `cache` | no | `true` | Built-in composer package caching |
 
 ## Outputs
