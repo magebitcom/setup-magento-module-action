@@ -28,14 +28,13 @@ jobs:
       matrix:
         include:
           - { magento: "2.4.7-p3", php: "8.3" }
-          - { magento: "2.4.6-p8", php: "8.2" }
     steps:
       - uses: actions/checkout@v4
 
       - name: Checkout fixture module
         uses: actions/checkout@v4
         with:
-          repository: magebitcom/magento2-mcp-report-tools
+          repository: magebitcom/magento2-mcp-module
           path: fixture-module
 
       - name: Run setup-magento-module
