@@ -1,0 +1,109 @@
+name: Setup Magento Module
+description: >-
+  Bootstrap a disposable Magento 2 project and install the module under test
+  into it via a composer path repository. Environment setup only — run
+  phpunit/phpstan/phpcs yourself in the steps after this one.
+branding:
+  icon: package
+  color: orange
+
+inputs:
+  php-version:
+    description: PHP version to set up (e.g. "8.3")
+    required: true
+  magento-version:
+    description: Version constraint for magento/project-community-edition (e.g. "2.4.7-p3")
+    required: true
+  composer-auth-user:
+    description: repo.magento.com public key
+    required: true
+  composer-auth-pass:
+    description: repo.magento.com private key
+    required: true
+  module-path:
+    description: Path to the module checkout
+    required: false
+    default: ${{ github.workspace }}
+  project-path:
+    description: Where the Magento project is created (must be outside module-path)
+    required: false
+    default: ${{ runner.temp }}/magento
+  composer-version:
+    description: Composer major version passed to setup-php
+    required: false
+    default: "2"
+  cache:
+    description: Enable built-in composer package caching
+    required: false
+    default: "true"
+
+outputs:
+  project-path:
+    description: Absolute path of the created Magento project
+    value: ${{ steps.validate.outputs.project-path }}
+  module-path:
+    description: Absolute path of the module inside the project's vendor directory
+    value: ${{ steps.validate.outputs.project-path }}/vendor/${{ steps.validate.outputs.module-name }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate inputs
+      id: validate
+      shell: bash
+      env:
+        AUTH_USER: ${{ inputs.composer-auth-user }}
+        AUTH_PASS: ${{ inputs.composer-auth-pass }}
+        MODULE_PATH: ${{ inputs.module-path }}
+        PROJECT_PATH: ${{ inputs.project-path }}
+      run: bash "${{ github.action_path }}/scripts/validate-inputs.sh"
+
+    - name: Setup PHP ${{ inputs.php-version }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        extensions: bcmath, ctype, curl, dom, gd, intl, mbstring, pdo_mysql, simplexml, soap, sockets, sodium, xsl, zip
+        tools: composer:v${{ inputs.composer-version }}
+        coverage: none
+
+    - name: Configure repo.magento.com credentials
+      shell: bash
+      env:
+        AUTH_USER: ${{ inputs.composer-auth-user }}
+        AUTH_PASS: ${{ inputs.composer-auth-pass }}
+      run: composer config --global http-basic.repo.magento.com "$AUTH_USER" "$AUTH_PASS"
+
+    - name: Locate composer cache directory
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config --global cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache composer packages
+      if: ${{ inputs.cache == 'true' }}
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: setup-magento-module-${{ runner.os }}-php${{ inputs.php-version }}-magento${{ inputs.magento-version }}-${{ steps.validate.outputs.composer-hash }}
+        restore-keys: |
+          setup-magento-module-${{ runner.os }}-php${{ inputs.php-version }}-magento${{ inputs.magento-version }}-
+
+    - name: Create Magento project skeleton
+      shell: bash
+      run: >-
+        composer create-project
+        --repository-url=https://repo.magento.com/
+        --no-install --no-interaction
+        "magento/project-community-edition=${{ inputs.magento-version }}"
+        "${{ steps.validate.outputs.project-path }}"
+
+    - name: Require module under test
+      shell: bash
+      working-directory: ${{ steps.validate.outputs.project-path }}
+      run: |
+        composer config repositories.module-under-test path "${{ steps.validate.outputs.module-source-path }}"
+        composer require "${{ steps.validate.outputs.module-name }}:@dev" --no-update --no-interaction
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ steps.validate.outputs.project-path }}
+      run: composer update --no-progress --no-interaction

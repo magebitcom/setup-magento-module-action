@@ -1,0 +1,58 @@
+name: Self-test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Script unit tests
+        run: bash tests/validate-inputs.test.sh
+
+      - name: Download actionlint
+        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+
+      - name: Run actionlint
+        run: ./actionlint -color
+
+  self-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { magento: "2.4.7-p3", php: "8.3" }
+          - { magento: "2.4.6-p8", php: "8.2" }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout fixture module
+        uses: actions/checkout@v4
+        with:
+          repository: magebitcom/magento2-mcp-report-tools
+          path: fixture-module
+
+      - name: Run setup-magento-module
+        id: magento
+        uses: ./
+        with:
+          magento-version: ${{ matrix.magento }}
+          php-version: ${{ matrix.php }}
+          composer-auth-user: ${{ secrets.MAGENTO_AUTH_USER }}
+          composer-auth-pass: ${{ secrets.MAGENTO_AUTH_PASS }}
+          module-path: fixture-module
+
+      - name: Assert action outputs
+        run: |
+          test -d "${{ steps.magento.outputs.project-path }}/vendor/magento/framework"
+          test -f "${{ steps.magento.outputs.module-path }}/registration.php"
+
+      - name: Run fixture unit tests
+        working-directory: ${{ steps.magento.outputs.project-path }}
+        run: vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist "${{ steps.magento.outputs.module-path }}/Test/Unit"
