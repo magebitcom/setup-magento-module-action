@@ -66,6 +66,7 @@ jobs:
 | `php-tools` | no | — | Extra tools passed to setup-php (comma-separated, appended after composer) |
 | `php-ini-values` | no | — | ini-values passed to setup-php (e.g. `memory_limit=-1`) |
 | `php-coverage` | no | `none` | Coverage driver passed to setup-php (`none`, `xdebug` or `pcov`) |
+| `extra-packages` | no | — | Additional composer packages installed as dev requirements of the project, whitespace-separated (e.g. `phpstan/phpstan:^1.10 mockery/mockery`) |
 | `cache` | no | `true` | Built-in composer package caching |
 
 ## Outputs

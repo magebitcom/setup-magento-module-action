@@ -46,6 +46,12 @@ inputs:
     description: Coverage driver passed to setup-php (none, xdebug or pcov)
     required: false
     default: none
+  extra-packages:
+    description: >-
+      Additional composer packages to install as dev requirements of the project,
+      whitespace-separated (e.g. "phpstan/phpstan:^1.10 mockery/mockery")
+    required: false
+    default: ""
   cache:
     description: Enable built-in composer package caching
     required: false
@@ -114,12 +120,18 @@ runs:
     - name: Require module under test
       shell: bash
       working-directory: ${{ steps.validate.outputs.project-path }}
+      env:
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
       run: |
         # Disposable test project: don't let advisory-affected Magento deps block
         # resolution (setting only exists on composer versions that block advisories)
         composer config policy.advisories.block false 2>/dev/null || true
         composer config repositories.module-under-test path "${{ steps.validate.outputs.module-source-path }}"
         composer require "${{ steps.validate.outputs.module-name }}:@dev" --no-update --no-interaction
+        if [ -n "${EXTRA_PACKAGES//[[:space:]]/}" ]; then
+          # shellcheck disable=SC2086 # intentional word splitting into package args
+          composer require --dev $EXTRA_PACKAGES --no-update --no-interaction
+        fi
 
     - name: Install dependencies
       shell: bash
