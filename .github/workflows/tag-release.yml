@@ -19,17 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Create version tag and move major tag
         env:
           VERSION: ${{ inputs.version }}
           MAJOR: ${{ inputs.major }}
         run: |
-          case "$VERSION" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo "::error::version must look like v1.0.1, got '$VERSION'"; exit 1 ;;
-          esac
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must look like v1.0.1, got '$VERSION'"; exit 1
+          fi
           [ -n "$MAJOR" ] || MAJOR="${VERSION%%.*}"
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
             echo "::error::tag $VERSION already exists"; exit 1
@@ -40,3 +39,9 @@ jobs:
           git tag -fa "$MAJOR" -m "Release $VERSION"
           git push origin "$VERSION"
           git push --force origin "$MAJOR"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "$VERSION" --verify-tag --generate-notes --title "$VERSION"
