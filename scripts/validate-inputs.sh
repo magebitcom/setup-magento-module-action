@@ -3,7 +3,7 @@
 # Env in:  PHP_VERSION, MAGENTO_VERSION, MAGENTO_PACKAGE, AUTH_USER, AUTH_PASS,
 #          REPOSITORY_URL, MODULE_PATH, PROJECT_PATH
 # Outputs: module-name, module-source-path, project-path, composer-hash,
-#          repository-url, repository-host, use-auth, scripts-dir
+#          repository-url, repository-host, use-auth, scripts-dir, magento-constraint
 set -euo pipefail
 
 OFFICIAL_REPOSITORY="https://repo.magento.com/"
@@ -18,6 +18,16 @@ fail() {
 
 [[ -n "${PHP_VERSION:-}" ]] || fail "Input 'php-version' is required (e.g. \"8.3\")"
 [[ -n "${MAGENTO_VERSION:-}" ]] || fail "Input 'magento-version' is required (e.g. \"2.4.7-p3\")"
+# "2.4.7-latest" means the newest 2.4.7 release, which composer writes as "2.4.7.*"
+magento_constraint="$MAGENTO_VERSION"
+if [[ "$MAGENTO_VERSION" == "latest" ]]; then
+  magento_constraint="*"
+elif [[ "$MAGENTO_VERSION" =~ ^([0-9]+(\.[0-9]+){0,2})-latest$ ]]; then
+  magento_constraint="${BASH_REMATCH[1]}.*"
+elif [[ "$MAGENTO_VERSION" == *latest* ]]; then
+  fail "Input 'magento-version' must look like \"2.4.7-latest\", \"2.4-latest\" or \"latest\", got '$MAGENTO_VERSION'"
+fi
+
 magento_package="${MAGENTO_PACKAGE:-}"
 [[ "$magento_package" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] \
   || fail "Input 'magento-package' must look like vendor/package, got '$magento_package'"
@@ -117,4 +127,5 @@ scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
   echo "repository-host=$repository_host"
   echo "use-auth=$use_auth"
   echo "scripts-dir=$scripts_dir"
+  echo "magento-constraint=$magento_constraint"
 } >> "$GITHUB_OUTPUT"

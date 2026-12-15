@@ -97,7 +97,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { magento: "2.4.7-p3", php: "8.3" }
+          - { magento: "2.4.8-latest", php: "8.4" }
+          - { magento: "2.4.7-latest", php: "8.3" }
           - { magento: "2.4.6-p8", php: "8.2" }
     steps:
       - uses: actions/checkout@v7
@@ -110,9 +111,10 @@ jobs:
           composer-auth-user: ${{ secrets.MAGENTO_AUTH_USER }}
           composer-auth-pass: ${{ secrets.MAGENTO_AUTH_PASS }}
 
+      # Start PHPUnit from this folder: Magento's test setup looks for its report settings there
       - name: Unit tests
-        working-directory: ${{ steps.magento.outputs.project-path }}
-        run: vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist "${{ steps.magento.outputs.module-path }}/Test/Unit"
+        working-directory: ${{ steps.magento.outputs.project-path }}/dev/tests/unit
+        run: ../../../vendor/bin/phpunit -c phpunit.xml.dist "${{ steps.magento.outputs.module-path }}/Test/Unit"
 
       - name: PHPStan
         working-directory: ${{ steps.magento.outputs.project-path }}
@@ -123,12 +125,27 @@ jobs:
         run: vendor/bin/phpcs --standard=Magento2 "${{ steps.magento.outputs.module-path }}"
 ```
 
+## Always test the newest patch
+
+Write `-latest` instead of a patch number and the action installs the newest
+release of that line, so the workflow does not need a change for every patch.
+
+| `magento-version` | Installs |
+|---|---|
+| `2.4.7-p3` | Exactly 2.4.7-p3 |
+| `2.4.7-latest` | The newest 2.4.7 release (2.4.7, 2.4.7-p1, 2.4.7-p2 …) |
+| `2.4-latest` | The newest 2.4 release |
+| `latest` | The newest release of all |
+
+Beta and other test releases are never picked. The `magento-version` output
+tells you which exact version was installed.
+
 ## Inputs
 
 | Input | Required | Default | Description |
 |---|---|---|---|
 | `php-version` | yes | — | PHP version for the runner (e.g. `8.3`) |
-| `magento-version` | yes | — | Version of the project package (e.g. `2.4.7-p3`) |
+| `magento-version` | yes | — | Version of the project package: exact (`2.4.7-p3`) or newest of a line (`2.4.7-latest`, `2.4-latest`, `latest`) |
 | `magento-package` | no | `magento/project-community-edition` | Project package to install — `magento/project-enterprise-edition` for Adobe Commerce, `mage-os/project-community-edition` for Mage-OS |
 | `composer-auth-user` | no | — | repo.magento.com public key, or the user name for `repository-url`. Set both auth inputs or neither |
 | `composer-auth-pass` | no | — | repo.magento.com private key, or the password for `repository-url` |
@@ -150,6 +167,7 @@ jobs:
 | `project-path` | Absolute path of the created Magento project — use as `working-directory` for tool steps |
 | `module-path` | Absolute path of your module inside the project's `vendor/` — point phpunit/phpstan/phpcs at it |
 | `repository-url` | Composer repository Magento was installed from |
+| `magento-version` | Exact version that was installed (e.g. `2.4.7-p10` when `2.4.7-latest` was asked for) |
 
 ## How it installs your module
 

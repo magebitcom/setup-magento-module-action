@@ -10,7 +10,9 @@ inputs:
     description: PHP version to set up (e.g. "8.3")
     required: true
   magento-version:
-    description: Version of the project package to install (e.g. "2.4.7-p3")
+    description: >-
+      Version of the project package to install (e.g. "2.4.7-p3"). Use "2.4.7-latest" for the
+      newest 2.4.7 release, "2.4-latest" for the newest 2.4 release or "latest" for the newest of all
     required: true
   magento-package:
     description: >-
@@ -84,6 +86,9 @@ outputs:
   repository-url:
     description: Composer repository Magento was installed from
     value: ${{ steps.validate.outputs.repository-url }}
+  magento-version:
+    description: Exact version that was installed (e.g. "2.4.7-p10" when "2.4.7-latest" was asked for)
+    value: ${{ steps.project.outputs.magento-version }}
 
 runs:
   using: composite
@@ -120,6 +125,29 @@ runs:
         REPOSITORY_HOST: ${{ steps.validate.outputs.repository-host }}
       run: composer config --global "http-basic.$REPOSITORY_HOST" "$AUTH_USER" "$AUTH_PASS"
 
+    - name: Create Magento project skeleton
+      id: project
+      shell: bash
+      env:
+        MAGENTO_VERSION: ${{ inputs.magento-version }}
+        MAGENTO_CONSTRAINT: ${{ steps.validate.outputs.magento-constraint }}
+        MAGENTO_PACKAGE: ${{ inputs.magento-package }}
+        REPOSITORY_URL: ${{ steps.validate.outputs.repository-url }}
+        PROJECT_PATH: ${{ steps.validate.outputs.project-path }}
+        SCRIPTS_DIR: ${{ steps.validate.outputs.scripts-dir }}
+      run: |
+        composer create-project \
+          --repository-url="$REPOSITORY_URL" \
+          --no-install --no-interaction \
+          "$MAGENTO_PACKAGE=$MAGENTO_CONSTRAINT" \
+          "$PROJECT_PATH"
+        bash "$SCRIPTS_DIR/set-project-repository.sh" "$PROJECT_PATH/composer.json" "$REPOSITORY_URL"
+        # The project file names the exact version composer picked
+        installed=$(jq -r '.version // empty' "$PROJECT_PATH/composer.json")
+        installed="${installed:-$MAGENTO_VERSION}"
+        echo "Installed $MAGENTO_PACKAGE $installed"
+        echo "magento-version=$installed" >> "$GITHUB_OUTPUT"
+
     - name: Locate composer cache directory
       id: composer-cache
       shell: bash
@@ -130,25 +158,10 @@ runs:
       uses: actions/cache@v6
       with:
         path: ${{ steps.composer-cache.outputs.dir }}
-        key: setup-magento-module-${{ runner.os }}-${{ steps.validate.outputs.repository-host }}-php${{ inputs.php-version }}-${{ inputs.magento-package }}-${{ inputs.magento-version }}-${{ steps.validate.outputs.composer-hash }}
+        key: setup-magento-module-${{ runner.os }}-${{ steps.validate.outputs.repository-host }}-php${{ inputs.php-version }}-${{ inputs.magento-package }}-${{ steps.project.outputs.magento-version }}-${{ steps.validate.outputs.composer-hash }}
         restore-keys: |
-          setup-magento-module-${{ runner.os }}-${{ steps.validate.outputs.repository-host }}-php${{ inputs.php-version }}-${{ inputs.magento-package }}-${{ inputs.magento-version }}-
-
-    - name: Create Magento project skeleton
-      shell: bash
-      env:
-        MAGENTO_VERSION: ${{ inputs.magento-version }}
-        MAGENTO_PACKAGE: ${{ inputs.magento-package }}
-        REPOSITORY_URL: ${{ steps.validate.outputs.repository-url }}
-        PROJECT_PATH: ${{ steps.validate.outputs.project-path }}
-        SCRIPTS_DIR: ${{ steps.validate.outputs.scripts-dir }}
-      run: |
-        composer create-project \
-          --repository-url="$REPOSITORY_URL" \
-          --no-install --no-interaction \
-          "$MAGENTO_PACKAGE=$MAGENTO_VERSION" \
-          "$PROJECT_PATH"
-        bash "$SCRIPTS_DIR/set-project-repository.sh" "$PROJECT_PATH/composer.json" "$REPOSITORY_URL"
+          setup-magento-module-${{ runner.os }}-${{ steps.validate.outputs.repository-host }}-php${{ inputs.php-version }}-${{ inputs.magento-package }}-${{ steps.project.outputs.magento-version }}-
+          setup-magento-module-${{ runner.os }}-${{ steps.validate.outputs.repository-host }}-php${{ inputs.php-version }}-${{ inputs.magento-package }}-
 
     - name: Require module under test
       shell: bash

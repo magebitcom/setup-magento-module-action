@@ -38,6 +38,8 @@ jobs:
         include:
           - { magento: "2.4.7-p3", php: "8.3", source: access-keys }
           - { magento: "2.4.7-p3", php: "8.3", source: public-mirror }
+          - { magento: "2.4.7-latest", php: "8.3", source: public-mirror }
+          - { magento: "2.4.8-latest", php: "8.4", source: public-mirror }
           - { magento: "1.0.5", php: "8.3", source: mage-os, package: mage-os/project-community-edition }
     steps:
       - uses: actions/checkout@v7
@@ -65,10 +67,19 @@ jobs:
           PROJECT_PATH: ${{ steps.magento.outputs.project-path }}
           MODULE_PATH: ${{ steps.magento.outputs.module-path }}
           REPOSITORY_URL: ${{ steps.magento.outputs.repository-url }}
+          INSTALLED_VERSION: ${{ steps.magento.outputs.magento-version }}
+          ASKED_VERSION: ${{ matrix.magento }}
           SOURCE: ${{ matrix.source }}
         run: |
           test -f "$MODULE_PATH/registration.php"
-          echo "Magento was installed from $REPOSITORY_URL"
+          echo "Magento $INSTALLED_VERSION was installed from $REPOSITORY_URL"
+          if [[ "$ASKED_VERSION" == *-latest ]]; then
+            # "2.4.7-latest" must turn into a real release of that line, such as 2.4.7-p10
+            line="${ASKED_VERSION%-latest}"
+            [[ "$INSTALLED_VERSION" == "$line" || "$INSTALLED_VERSION" == "$line"-p[0-9]* ]]
+          else
+            test "$INSTALLED_VERSION" = "$ASKED_VERSION"
+          fi
           if [ "$SOURCE" = "mage-os" ]; then
             test -d "$PROJECT_PATH/vendor/mage-os/framework"
             test "$REPOSITORY_URL" = "https://repo.mage-os.org/"
@@ -85,6 +96,7 @@ jobs:
             fi
           fi
 
+      # Magento's unit test setup looks for its report settings next to phpunit.xml.dist
       - name: Run fixture unit tests
-        working-directory: ${{ steps.magento.outputs.project-path }}
-        run: vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist "${{ steps.magento.outputs.module-path }}/Test/Unit"
+        working-directory: ${{ steps.magento.outputs.project-path }}/dev/tests/unit
+        run: ../../../vendor/bin/phpunit -c phpunit.xml.dist "${{ steps.magento.outputs.module-path }}/Test/Unit"
