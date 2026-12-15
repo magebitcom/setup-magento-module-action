@@ -6,51 +6,84 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Script unit tests
-        run: bash tests/validate-inputs.test.sh
+        run: |
+          bash tests/validate-inputs.test.sh
+          bash tests/set-project-repository.test.sh
+
+      - name: Run shellcheck
+        run: shellcheck scripts/*.sh tests/*.sh
 
       - name: Download actionlint
-        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
 
       - name: Run actionlint
         run: ./actionlint -color
 
   self-test:
+    name: self-test (${{ matrix.magento }}, php ${{ matrix.php }}, ${{ matrix.source }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { magento: "2.4.7-p3", php: "8.3" }
+          - { magento: "2.4.7-p3", php: "8.3", source: access-keys }
+          - { magento: "2.4.7-p3", php: "8.3", source: public-mirror }
+          - { magento: "1.0.5", php: "8.3", source: mage-os, package: mage-os/project-community-edition }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Checkout fixture module
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: magebitcom/magento2-mcp-module
           path: fixture-module
 
+      # Pull requests from forks get no secrets, so they use the public mirror in both jobs
       - name: Run setup-magento-module
         id: magento
         uses: ./
         with:
           magento-version: ${{ matrix.magento }}
+          magento-package: ${{ matrix.package || 'magento/project-community-edition' }}
           php-version: ${{ matrix.php }}
-          composer-auth-user: ${{ secrets.MAGENTO_AUTH_USER }}
-          composer-auth-pass: ${{ secrets.MAGENTO_AUTH_PASS }}
+          composer-auth-user: ${{ matrix.source == 'access-keys' && secrets.MAGENTO_AUTH_USER || '' }}
+          composer-auth-pass: ${{ matrix.source == 'access-keys' && secrets.MAGENTO_AUTH_PASS || '' }}
           module-path: fixture-module
 
       - name: Assert action outputs
+        env:
+          PROJECT_PATH: ${{ steps.magento.outputs.project-path }}
+          MODULE_PATH: ${{ steps.magento.outputs.module-path }}
+          REPOSITORY_URL: ${{ steps.magento.outputs.repository-url }}
+          SOURCE: ${{ matrix.source }}
         run: |
-          test -d "${{ steps.magento.outputs.project-path }}/vendor/magento/framework"
-          test -f "${{ steps.magento.outputs.module-path }}/registration.php"
+          test -f "$MODULE_PATH/registration.php"
+          echo "Magento was installed from $REPOSITORY_URL"
+          if [ "$SOURCE" = "mage-os" ]; then
+            test -d "$PROJECT_PATH/vendor/mage-os/framework"
+            test "$REPOSITORY_URL" = "https://repo.mage-os.org/"
+          else
+            test -d "$PROJECT_PATH/vendor/magento/framework"
+          fi
+          if [ "$SOURCE" = "public-mirror" ]; then
+            test "$REPOSITORY_URL" = "https://mirror.mage-os.org/"
+          fi
+          if [ "$SOURCE" != "access-keys" ]; then
+            # No access keys may be saved when none were given
+            if grep -qs "repo.magento.com" "$(composer config --global home)/auth.json"; then
+              echo "::error::access keys were saved although none were given"; exit 1
+            fi
+          fi
 
       - name: Run fixture unit tests
         working-directory: ${{ steps.magento.outputs.project-path }}
