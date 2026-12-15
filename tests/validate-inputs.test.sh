@@ -137,6 +137,33 @@ assert "repo.magento.com with a port and no keys exits 1" '[ "$STATUS" -eq 1 ]'
 run_script REPOSITORY_URL="https://mirror.mage-os.org:443/" MAGENTO_PACKAGE=magento/project-enterprise-edition
 assert "commerce on the mirror with a port exits 1" '[ "$STATUS" -eq 1 ]'
 
+run_script
+assert "exact version is passed on unchanged" 'grep -q "^magento-constraint=2.4.7-p3$" <<<"$GH_OUTPUT"'
+
+run_script MAGENTO_VERSION=2.4.7-latest
+assert "2.4.7-latest exits 0" '[ "$STATUS" -eq 0 ]'
+assert "2.4.7-latest means any 2.4.7 release" 'grep -qF "magento-constraint=2.4.7.*" <<<"$GH_OUTPUT"'
+
+run_script MAGENTO_VERSION=2.4-latest
+assert "2.4-latest means any 2.4 release" 'grep -qF "magento-constraint=2.4.*" <<<"$GH_OUTPUT"'
+
+run_script MAGENTO_VERSION=4-latest MAGENTO_PACKAGE=mage-os/project-community-edition
+assert "4-latest means any 4 release" 'grep -qF "magento-constraint=4.*" <<<"$GH_OUTPUT"'
+
+run_script MAGENTO_VERSION=latest
+assert "latest exits 0" '[ "$STATUS" -eq 0 ]'
+assert "latest means any release" 'grep -qxF "magento-constraint=*" <<<"$GH_OUTPUT"'
+
+run_script MAGENTO_VERSION=2.4.7-p3-latest
+assert "latest after a patch number exits 1" '[ "$STATUS" -eq 1 ]'
+assert "latest after a patch number names the input" 'grep -q "magento-version" <<<"$OUTPUT"'
+
+run_script MAGENTO_VERSION=2.4.7.1-latest
+assert "latest after four numbers exits 1" '[ "$STATUS" -eq 1 ]'
+
+run_script MAGENTO_VERSION="^2.4.7"
+assert "a composer version rule is passed on unchanged" 'grep -qF "magento-constraint=^2.4.7" <<<"$GH_OUTPUT"'
+
 run_script MAGENTO_PACKAGE=""
 assert "empty magento-package exits 1" '[ "$STATUS" -eq 1 ]'
 assert "empty magento-package names the input" 'grep -q "magento-package" <<<"$OUTPUT"'
