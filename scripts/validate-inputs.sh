@@ -55,25 +55,34 @@ fi
   || fail "Input 'repository-url' must be an https:// address, got '$repository_url'"
 repository_url="${repository_url%/}/"
 
-# Host as composer names it for credentials: no scheme and no path
-repository_host="${repository_url#https://}"
-repository_host="${repository_host%%/*}"
+# Host as composer names it for credentials: no scheme and no path.
+# Upper and lower case mean the same in a host name, so lower case is used.
+url_rest="${repository_url#https://}"
+repository_host=$(tr '[:upper:]' '[:lower:]' <<<"${url_rest%%/*}")
+repository_url="https://${repository_host}/${url_rest#*/}"
 [[ "$repository_host" != *@* ]] \
   || fail "Input 'repository-url' must not contain a user name or password — use 'composer-auth-user' and 'composer-auth-pass'"
 
+# Plain name for telling known repositories apart: no port and no dot at the end
+repository_name="$repository_host"
+if [[ "$repository_name" =~ ^(.*):[0-9]+$ ]]; then
+  repository_name="${BASH_REMATCH[1]}"
+fi
+repository_name="${repository_name%.}"
+
 # These public repositories need no login, so never send them somebody's access keys
-if [[ "$repository_host" == "mirror.mage-os.org" || "$repository_host" == "repo.mage-os.org" ]]; then
+if [[ "$repository_name" == "mirror.mage-os.org" || "$repository_name" == "repo.mage-os.org" ]]; then
   if [[ "$use_auth" == true ]]; then
     use_auth=false
-    echo "::notice::$repository_host needs no login — 'composer-auth-user' and 'composer-auth-pass' are not used"
+    echo "::notice::$repository_name needs no login — 'composer-auth-user' and 'composer-auth-pass' are not used"
   fi
 fi
 
-if [[ "$repository_host" == "mirror.mage-os.org" && "$magento_package" != "$MIRROR_PACKAGE" ]]; then
+if [[ "$repository_name" == "mirror.mage-os.org" && "$magento_package" != "$MIRROR_PACKAGE" ]]; then
   fail "The public mirror only has $MIRROR_PACKAGE — to install '$magento_package' set access keys or 'repository-url'"
 fi
 
-if [[ "$repository_host" == "repo.magento.com" && "$use_auth" == false ]]; then
+if [[ "$repository_name" == "repo.magento.com" && "$use_auth" == false ]]; then
   fail "repo.magento.com needs access keys — set 'composer-auth-user' and 'composer-auth-pass', or leave 'repository-url' empty to use the public mirror"
 fi
 

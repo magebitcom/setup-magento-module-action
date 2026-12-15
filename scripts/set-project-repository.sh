@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the project download Magento from the chosen repository: the project
-# template may still point at repo.magento.com, which needs access keys.
+# template may still point at the usual Magento or Mage-OS address.
 # Usage: set-project-repository.sh <path to composer.json> <repository url>
 set -euo pipefail
 
@@ -14,7 +14,8 @@ trap 'rm -f "$tmp"' EXIT
 
 jq --indent 4 --arg url "$repository_url" '
   def swap:
-    if type == "object" and ((.url // "") | test("^https?://repo\\.magento\\.com/?$"))
+    if type == "object"
+      and ((.url // "") | test("^https?://(repo\\.magento\\.com|repo\\.mage-os\\.org|mirror\\.mage-os\\.org)(:443)?/?$"; "i"))
     then .url = $url
     else .
     end;

@@ -47,6 +47,17 @@ assert "unrelated repositories exit 0" '[ "$STATUS" -eq 0 ]'
 assert "unrelated url is left alone" '[ "$(jq -r ".repositories[1].url" "$FILE")" = "https://repo.example.com/" ]'
 assert "entries without a url are left alone" '[ "$(jq -c ".repositories[0]" "$FILE")" = "{\"packagist.org\":false}" ]'
 
+run_script '{"repositories":[{"type":"composer","url":"https://repo.mage-os.org/"}]}' "https://repo.example.com/"
+assert "mage-os template exits 0" '[ "$STATUS" -eq 0 ]'
+assert "mage-os template points at the chosen url" '[ "$(jq -r ".repositories[0].url" "$FILE")" = "https://repo.example.com/" ]'
+
+run_script '{"repositories":[{"type":"composer","url":"https://Mirror.Mage-OS.org:443"}]}' "https://repo.example.com/"
+assert "mirror template exits 0" '[ "$STATUS" -eq 0 ]'
+assert "mirror template points at the chosen url" '[ "$(jq -r ".repositories[0].url" "$FILE")" = "https://repo.example.com/" ]'
+
+run_script '{"repositories":[{"type":"composer","url":"https://repo.mage-os.org/extra/"}]}' "https://repo.example.com/"
+assert "known host with another path is left alone" '[ "$(jq -r ".repositories[0].url" "$FILE")" = "https://repo.mage-os.org/extra/" ]'
+
 run_script '{"name":"a/b"}' "$MIRROR"
 assert "no repositories exits 0" '[ "$STATUS" -eq 0 ]'
 assert "no repositories adds none" '[ "$(jq "has(\"repositories\")" "$FILE")" = "false" ]'

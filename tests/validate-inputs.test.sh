@@ -117,6 +117,26 @@ assert "mirror url with keys exits 0" '[ "$STATUS" -eq 0 ]'
 assert "mirror url with keys keeps the keys away from the mirror" 'grep -q "^use-auth=false$" <<<"$GH_OUTPUT"'
 assert "mirror url with keys says the keys are not used" 'grep -q "::notice::.*not used" <<<"$OUTPUT"'
 
+run_script REPOSITORY_URL="https://mirror.mage-os.org:443/"
+assert "mirror url with a port exits 0" '[ "$STATUS" -eq 0 ]'
+assert "mirror url with a port keeps the keys away" 'grep -q "^use-auth=false$" <<<"$GH_OUTPUT"'
+
+run_script REPOSITORY_URL="https://Mirror.Mage-OS.org/Some/Path"
+assert "mirror url in upper case exits 0" '[ "$STATUS" -eq 0 ]'
+assert "mirror url in upper case keeps the keys away" 'grep -q "^use-auth=false$" <<<"$GH_OUTPUT"'
+assert "host is made lower case, the path is kept" 'grep -q "^repository-url=https://mirror.mage-os.org/Some/Path/$" <<<"$GH_OUTPUT"'
+assert "host output is lower case" 'grep -q "^repository-host=mirror.mage-os.org$" <<<"$GH_OUTPUT"'
+
+run_script REPOSITORY_URL="https://repo.mage-os.org.:443/" MAGENTO_PACKAGE=mage-os/project-community-edition
+assert "mage-os url with a dot and a port exits 0" '[ "$STATUS" -eq 0 ]'
+assert "mage-os url with a dot and a port keeps the keys away" 'grep -q "^use-auth=false$" <<<"$GH_OUTPUT"'
+
+run_script REPOSITORY_URL="https://REPO.magento.com:443/" AUTH_USER="" AUTH_PASS=""
+assert "repo.magento.com with a port and no keys exits 1" '[ "$STATUS" -eq 1 ]'
+
+run_script REPOSITORY_URL="https://mirror.mage-os.org:443/" MAGENTO_PACKAGE=magento/project-enterprise-edition
+assert "commerce on the mirror with a port exits 1" '[ "$STATUS" -eq 1 ]'
+
 run_script MAGENTO_PACKAGE=""
 assert "empty magento-package exits 1" '[ "$STATUS" -eq 1 ]'
 assert "empty magento-package names the input" 'grep -q "magento-package" <<<"$OUTPUT"'
